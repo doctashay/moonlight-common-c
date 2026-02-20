@@ -81,7 +81,10 @@ void* ThreadProc(void* context) {
 #elif defined(__linux__) || defined(__FreeBSD__)
     pthread_setname_np(pthread_self(), ctx->name);
 #elif defined(LC_DARWIN)
-    pthread_setname_np(ctx->name);
+    /* pthread_setname_np(pthread_t, const char*) is 10.6+; skip on 10.5 Leopard */
+#if defined(__MAC_OS_X_VERSION_MIN_REQUIRED) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 1060
+    pthread_setname_np(pthread_self(), ctx->name);
+#endif
 #endif
 
     ctx->entry(ctx->context);
@@ -452,22 +455,26 @@ uint64_t PltGetMicroseconds(void) {
 
 #elif defined(LC_DARWIN)
 
-static uint64_t start_ns;
+/* clock_gettime_nsec_np(CLOCK_UPTIME_RAW) is 10.12+; use mach_absolute_time for 10.5 Leopard */
+static uint64_t start_ticks;
+static mach_timebase_info_data_t timebase;
 
 void PltTicksInit(void) {
     if (ticks_started) {
         return;
     }
     ticks_started = true;
-    start_ns = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    mach_timebase_info(&timebase);
+    start_ticks = mach_absolute_time();
 }
 
 uint64_t PltGetMicroseconds(void) {
     if (!ticks_started) {
         PltTicksInit();
     }
-    const uint64_t now_ns = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
-    return (now_ns - start_ns) / 1000;
+    const uint64_t now_ticks = mach_absolute_time();
+    const uint64_t elapsed_ns = (now_ticks - start_ticks) * timebase.numer / timebase.denom;
+    return elapsed_ns / 1000;
 }
 
 #elif defined(__vita__)
