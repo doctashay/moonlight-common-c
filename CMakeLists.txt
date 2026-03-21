@@ -2,6 +2,11 @@
 cmake_minimum_required(VERSION 3.1...4.0)
 project(moonlight-common-c LANGUAGES C)
 
+# Prepend so -I comes before CMake/GCC -isysroot SDK paths; SDK usr/include/openssl is 0.9.x (no AES-GCM).
+if(APPLE AND EXISTS "/opt/local/include/openssl/opensslv.h")
+  set(CMAKE_C_FLAGS "-I/opt/local/include ${CMAKE_C_FLAGS}")
+endif()
+
 string(TOUPPER "x${CMAKE_BUILD_TYPE}" BUILD_TYPE)
 set(CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 
@@ -60,8 +65,11 @@ else()
     find_package(OpenSSL 1.0.2 REQUIRED)
   endif()
   target_link_libraries(moonlight-common-c PRIVATE ${OPENSSL_CRYPTO_LIBRARY})
-  # BEFORE: MacPorts OpenSSL must win over -isysroot SDK usr/include/openssl (0.9.x, no AES-GCM).
-  target_include_directories(moonlight-common-c BEFORE PRIVATE ${OPENSSL_INCLUDE_DIR})
+  if(APPLE AND EXISTS "/opt/local/include/openssl/opensslv.h")
+    target_include_directories(moonlight-common-c BEFORE PRIVATE "/opt/local/include")
+  elseif(OPENSSL_INCLUDE_DIR)
+    target_include_directories(moonlight-common-c BEFORE PRIVATE ${OPENSSL_INCLUDE_DIR})
+  endif()
 endif()
 
 if("${BUILD_TYPE}" STREQUAL "XDEBUG")
